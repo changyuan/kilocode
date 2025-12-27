@@ -1,5 +1,6 @@
 const { execSync } = require("child_process")
 const fs = require("fs")
+const path = require("path")
 const readline = require("readline")
 
 // detect "yes" flags
@@ -27,7 +28,29 @@ async function main() {
 		const packageJson = JSON.parse(fs.readFileSync("./src/package.json", "utf-8"))
 		const name = packageJson.name
 		const version = packageJson.version
-		const vsixFileName = `./bin/${name}-${version}.vsix`
+		const now = new Date()
+		const year = now.getFullYear()
+		const month = String(now.getMonth() + 1).padStart(2, "0")
+		const dateRange = `${year}.${month}`
+		const env = process.env.BUILD_ENV || "DEV"
+
+		let vsixFileName = `./bin/UDA_${dateRange}.P${version}.${env}.vsix`
+
+		// Fallback to checking if the file exists, if not, try to find any UDA vsix
+		if (!fs.existsSync(vsixFileName)) {
+			const files = fs.readdirSync("./bin").filter((f) => f.startsWith("UDA_") && f.endsWith(".vsix"))
+			if (files.length > 0) {
+				// Sort by mtime to get the latest built one
+				files.sort((a, b) => {
+					return (
+						fs.statSync(path.join("./bin", b)).mtime.getTime() -
+						fs.statSync(path.join("./bin", a)).mtime.getTime()
+					)
+				})
+				vsixFileName = `./bin/${files[0]}`
+			}
+		}
+
 		const publisher = packageJson.publisher
 		const extensionId = `${publisher}.${name}`
 

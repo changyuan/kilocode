@@ -1,6 +1,23 @@
-import * as vscode from "vscode"
 import * as dotenvx from "@dotenvx/dotenvx"
+import * as fs from "fs"
 import * as path from "path"
+import * as vscode from "vscode"
+
+// Support for offline native modules (like LanceDB) in custom 'native_lib' directory
+try {
+	const nativeLibPath = path.join(__dirname, "..", "native_lib")
+	if (fs.existsSync(nativeLibPath)) {
+		const mod = require("module")
+		if (mod && mod.globalPaths) {
+			mod.globalPaths.push(nativeLibPath)
+		}
+		if (module && module.paths) {
+			module.paths.push(nativeLibPath)
+		}
+	}
+} catch (e) {
+	console.error("Failed to inject native_lib path:", e)
+}
 
 // Load environment variables from .env file
 try {
@@ -12,44 +29,44 @@ try {
 	console.warn("Failed to load environment variables:", e)
 }
 
-import type { CloudUserInfo, AuthState } from "@roo-code/types"
-import { CloudService, BridgeOrchestrator } from "@roo-code/cloud"
-import { TelemetryService, PostHogTelemetryClient } from "@roo-code/telemetry"
+import { BridgeOrchestrator, CloudService } from "@roo-code/cloud"
+import { PostHogTelemetryClient, TelemetryService } from "@roo-code/telemetry"
+import type { AuthState, CloudUserInfo } from "@roo-code/types"
 
+import { createDualLogger, createOutputChannelLogger } from "./utils/outputChannelLogger"
 import "./utils/path" // Necessary to have access to String.prototype.toPosix.
-import { createOutputChannelLogger, createDualLogger } from "./utils/outputChannelLogger"
 
-import { Package } from "./shared/package"
-import { formatLanguage } from "./shared/language"
 import { ContextProxy } from "./core/config/ContextProxy"
 import { ClineProvider } from "./core/webview/ClineProvider"
+import { API } from "./extension/api"
 import { DIFF_VIEW_URI_SCHEME } from "./integrations/editor/DiffViewProvider"
 import { TerminalRegistry } from "./integrations/terminal/TerminalRegistry"
-import { McpServerManager } from "./services/mcp/McpServerManager"
 import { CodeIndexManager } from "./services/code-index/manager"
 import { registerCommitMessageProvider } from "./services/commit-message"
+import { McpServerManager } from "./services/mcp/McpServerManager"
 import { MdmService } from "./services/mdm/MdmService"
-import { migrateSettings } from "./utils/migrateSettings"
-import { checkAndRunAutoLaunchingTask as checkAndRunAutoLaunchingTask } from "./utils/autoLaunchingTask"
+import { formatLanguage } from "./shared/language"
+import { Package } from "./shared/package"
 import { autoImportSettings } from "./utils/autoImportSettings"
-import { API } from "./extension/api"
+import { checkAndRunAutoLaunchingTask } from "./utils/autoLaunchingTask"
+import { migrateSettings } from "./utils/migrateSettings"
 
 import {
-	handleUri,
-	registerCommands,
-	registerCodeActions,
-	registerTerminalActions,
 	CodeActionProvider,
+	handleUri,
+	registerCodeActions,
+	registerCommands,
+	registerTerminalActions,
 } from "./activate"
-import { initializeI18n } from "./i18n"
-import { registerGhostProvider } from "./services/ghost" // kilocode_change
-import { registerMainThreadForwardingLogger } from "./utils/fowardingLogger" // kilocode_change
+import { flushModels, initializeModelCacheRefresh } from "./api/providers/fetchers/modelCache"
 import { getKiloCodeWrapperProperties } from "./core/kilocode/wrapper" // kilocode_change
-import { checkAnthropicApiKeyConflict } from "./utils/anthropicApiKeyWarning" // kilocode_change
-import { SettingsSyncService } from "./services/settings-sync/SettingsSyncService" // kilocode_change
+import { initializeI18n } from "./i18n"
 import { ManagedIndexer } from "./services/code-index/managed/ManagedIndexer" // kilocode_change
-import { flushModels, getModels, initializeModelCacheRefresh } from "./api/providers/fetchers/modelCache"
+import { registerGhostProvider } from "./services/ghost" // kilocode_change
+import { SettingsSyncService } from "./services/settings-sync/SettingsSyncService" // kilocode_change
 import { kilo_initializeSessionManager } from "./shared/kilocode/cli-sessions/extension/session-manager-utils" // kilocode_change
+import { checkAnthropicApiKeyConflict } from "./utils/anthropicApiKeyWarning" // kilocode_change
+import { registerMainThreadForwardingLogger } from "./utils/fowardingLogger" // kilocode_change
 
 // kilocode_change start
 async function findKilocodeTokenFromAnyProfile(provider: ClineProvider): Promise<string | undefined> {
