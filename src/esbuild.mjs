@@ -1,12 +1,12 @@
 import * as esbuild from "esbuild"
 import * as fs from "fs"
+import { createRequire } from "module"
+import * as console from "node:console"
+import process from "node:process"
 import * as path from "path"
 import { fileURLToPath } from "url"
-import { createRequire } from "module"
-import process from "node:process"
-import * as console from "node:console"
 
-import { copyPaths, copyWasms, copyLocales, setupLocaleWatcher } from "@roo-code/build"
+import { copyLocales, copyPaths, copyWasms, setupLocaleWatcher } from "@roo-code/build"
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -89,6 +89,9 @@ async function main() {
 
 					// Copy tree-sitter files to dist directory
 					copyPaths([["services/continuedev/tree-sitter", "tree-sitter"]], srcDir, distDir)
+
+					// Copy builtin skills to dist directory
+					copyPaths([["skills", "skills"]], srcDir, distDir)
 
 					// Copy JSDOM xhr-sync-worker.js to fix runtime resolution
 					const jsdomWorkerDest = path.join(distDir, "xhr-sync-worker.js")

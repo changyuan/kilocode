@@ -1,10 +1,9 @@
-import * as path from "path"
-import * as os from "os"
 import fs from "fs/promises"
 import matter from "gray-matter"
+import * as os from "os"
+import * as path from "path"
 
-import { directoryExists } from "../../services/roo-config"
-import { getProjectRooDirectoryForCwd, getGlobalRooDirectory } from "../../services/roo-config"
+import { directoryExists, getGlobalRooDirectory, getProjectRooDirectoryForCwd } from "../../services/roo-config"
 
 import type { SkillIndex, SkillMeta, SkillSource } from "./types"
 
@@ -100,6 +99,7 @@ export class SkillRegistry {
 
 	private getSkillRoots(cwd: string): Array<{ dir: string; source: SkillSource; priority: number }> {
 		const home = os.homedir()
+		const builtinKilo = path.join(__dirname, "skills")
 		const projectKilo = path.join(getProjectRooDirectoryForCwd(cwd), "skills")
 		const projectClaude = path.join(cwd, ".claude", "skills")
 		const globalKilo = path.join(getGlobalRooDirectory(), "skills")
@@ -107,6 +107,7 @@ export class SkillRegistry {
 
 		// Lower priority number loads first; higher overrides.
 		return [
+			{ dir: builtinKilo, source: "builtin_kilocode", priority: 0 },
 			{ dir: globalClaude, source: "global_claude", priority: 1 },
 			{ dir: globalKilo, source: "global_kilocode", priority: 2 },
 			{ dir: projectClaude, source: "project_claude", priority: 3 },

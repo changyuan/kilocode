@@ -1,4 +1,9 @@
-export type SkillSource = "project_kilocode" | "project_claude" | "global_kilocode" | "global_claude"
+export type SkillSource =
+	| "project_kilocode"
+	| "project_claude"
+	| "global_kilocode"
+	| "global_claude"
+	| "builtin_kilocode"
 
 export type SkillMeta = {
 	name: string
