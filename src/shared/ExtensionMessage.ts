@@ -461,6 +461,8 @@ export type ExtensionState = Pick<
 > & {
 	version: string
 	clineMessages: ClineMessage[]
+	// Agent Skills (metadata only)
+	agentSkills?: Array<{ name: string; description: string }>
 	currentTaskItem?: HistoryItem
 	currentTaskTodos?: TodoItem[] // Initial todos for the current task
 	apiConfiguration: ProviderSettings

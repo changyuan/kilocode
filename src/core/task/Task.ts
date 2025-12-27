@@ -137,6 +137,12 @@ import { processUserContentMentions } from "../mentions/processUserContentMentio
 import { getMessagesSinceLastSummary, summarizeConversation, getEffectiveApiHistory } from "../condense"
 import { MessageQueueService } from "../message-queue/MessageQueueService"
 
+// Agent Skills
+import { SkillRegistry } from "../skills/SkillRegistry"
+import { SkillActivator } from "../skills/SkillActivator"
+import type { SkillActivationState } from "../skills/types"
+import { renderSkillsMetadataSection, renderActivatedSkillsSection, readSkillBody } from "../skills/skillPromptSections"
+
 import { isAnyRecognizedKiloCodeError, isPaymentRequiredError } from "../../shared/kilocode/errorUtils"
 import { getAppUrl } from "@roo-code/types"
 import { mergeApiMessages, addOrMergeUserContent } from "./kilocode"
@@ -365,6 +371,11 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 
 	// MessageManager for high-level message operations (lazy initialized)
 	private _messageManager?: MessageManager
+
+	// Agent Skills (progressive disclosure)
+	public readonly skillRegistry = new SkillRegistry()
+	private readonly skillActivator = new SkillActivator()
+	private readonly skillActivationState: SkillActivationState = { activatedSkillNames: new Set() }
 
 	constructor({
 		context, // kilocode_change
@@ -4083,6 +4094,56 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		const messagesWithoutImages = maybeRemoveImageBlocks(messagesSinceLastSummary, this.api)
 		const cleanConversationHistory = this.buildCleanConversationHistory(messagesWithoutImages as ApiMessage[])
 
+		// Agent Skills (progressive disclosure)
+		const skillsIndex = await this.skillRegistry.getIndex({ cwd: this.cwd })
+		const skillsMetadata = renderSkillsMetadataSection(skillsIndex)
+		let activatedSkillsSection = ""
+		try {
+			// Support explicit `/skill <name>` in addition to `@skill:<name>`
+			const extractSkillFromSlash = (t: string): string | null => {
+				const m = t.match(/(^|\n)\s*\/skill\s+([a-z0-9-]{1,64})\b/)
+				return m?.[2] ?? null
+			}
+
+			// Prefer the latest user message text as the trigger surface.
+			// metadata.task is the original task title; use the last user text block instead.
+			const userText = (() => {
+				for (let i = messagesSinceLastSummary.length - 1; i >= 0; i--) {
+					const msg = messagesSinceLastSummary[i] as any
+					if (msg?.role !== "user") continue
+					const content = msg.content
+					if (typeof content === "string") return content
+					if (Array.isArray(content)) {
+						const textBlock = content.find((b: any) => b?.type === "text" && typeof b.text === "string")
+						if (textBlock?.text) return textBlock.text
+					}
+					break
+				}
+				return ""
+			})()
+
+			const slashSkill = extractSkillFromSlash(userText)
+			const activationText = slashSkill ? `@skill:${slashSkill}` : userText
+			const activation = this.skillActivator.activateForUserMessage(
+				skillsIndex,
+				this.skillActivationState,
+				activationText,
+				{ maxNewSkillsPerMessage: 1 },
+			)
+
+			if (activation.newlyActivated.length > 0) {
+				const bodies = new Map<string, string>()
+				await Promise.all(
+					activation.newlyActivated.map(async (skill) => {
+						bodies.set(skill.name, await readSkillBody(skill))
+					}),
+				)
+				activatedSkillsSection = renderActivatedSkillsSection(activation.newlyActivated, bodies)
+			}
+		} catch {
+			// Best-effort: skills should never block a message send
+		}
+
 		// kilocode_change start
 		// Fetch project properties for KiloCode provider tracking
 		const kiloConfig = this.providerRef.deref()?.getKiloConfig()
@@ -4155,7 +4216,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 
 		// The provider accepts reasoning items alongside standard messages; cast to the expected parameter type.
 		const stream = this.api.createMessage(
-			systemPrompt,
+			`${systemPrompt}${skillsMetadata}${activatedSkillsSection}`,
 			cleanConversationHistory as unknown as Anthropic.Messages.MessageParam[],
 			metadata,
 		)

@@ -101,6 +101,7 @@ export enum ContextMenuOptionType {
 	OpenedFile = "openedFile",
 	File = "file",
 	Folder = "folder",
+	Skill = "skill", // kilocode_change
 	Problems = "problems",
 	Terminal = "terminal",
 	URL = "url",
@@ -210,6 +211,22 @@ export function getContextMenuOptions(
 					label: "Modes",
 				})
 				results.push(...matchingModes)
+			}
+		}
+
+		// Add skill suggestions last (if provided in queryItems)
+		const skillItems = queryItems.filter((item) => item.type === ContextMenuOptionType.Skill)
+		if (skillItems.length > 0) {
+			const searchableSkills = skillItems.map((skill) => ({
+				original: skill,
+				searchStr: (skill.label || skill.value || "").toString(),
+			}))
+			const fzf = new Fzf(searchableSkills, { selector: (item) => item.searchStr })
+			const matchingSkills = slashQuery ? fzf.find(slashQuery).map((result) => result.item.original) : skillItems
+
+			if (matchingSkills.length > 0) {
+				results.push({ type: ContextMenuOptionType.SectionHeader, label: "Skills" })
+				results.push(...matchingSkills)
 			}
 		}
 

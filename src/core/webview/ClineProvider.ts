@@ -2252,6 +2252,23 @@ ${prompt}
 		const mergedDeniedCommands = this.mergeDeniedCommands(deniedCommands)
 		const cwd = this.cwd
 
+		// Agent Skills (metadata only)
+		let agentSkills: Array<{ name: string; description: string }> = []
+		try {
+			const task = this.getCurrentTask() as any
+			if (task?.skillRegistry?.getIndex) {
+				const index = await task.skillRegistry.getIndex({ cwd })
+				if (index?.byName && typeof index.byName.values === "function") {
+					agentSkills = Array.from(index.byName.values()).map((s: any) => ({
+						name: s.name,
+						description: s.description,
+					}))
+				}
+			}
+		} catch {
+			// ignore
+		}
+
 		// Check if there's a system prompt override for the current mode
 		const currentMode = mode ?? defaultModeSlug
 		const hasSystemPromptOverride = await this.hasFileBasedSystemPromptOverride(currentMode)
@@ -2266,6 +2283,7 @@ ${prompt}
 			version: this.context.extension?.packageJSON?.version ?? "",
 			apiConfiguration,
 			customInstructions,
+			agentSkills,
 			alwaysAllowReadOnly: alwaysAllowReadOnly ?? true,
 			alwaysAllowReadOnlyOutsideWorkspace: alwaysAllowReadOnlyOutsideWorkspace ?? false,
 			alwaysAllowWrite: alwaysAllowWrite ?? true,

@@ -163,6 +163,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 			language, // User's VSCode display language
 			experiments, // kilocode_change: For speechToText experiment flag
 			speechToTextStatus, // kilocode_change: Speech-to-text availability status with failure reason
+			agentSkills, // kilocode_change: Claude-style agent skills metadata
 		} = useExtensionState()
 
 		// kilocode_change start - autocomplete profile type system
@@ -481,6 +482,13 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 
 		const queryItems = useMemo(() => {
 			return [
+				...(agentSkills || []).map((s) => ({
+					type: ContextMenuOptionType.Skill,
+					// For fuzzy matching inside the context menu, the `value` must be the skill name.
+					value: s.name,
+					label: s.name,
+					description: s.description,
+				})),
 				{ type: ContextMenuOptionType.Problems, value: "problems" },
 				{ type: ContextMenuOptionType.Terminal, value: "terminal" },
 				...gitCommits,
@@ -498,7 +506,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 						value: path,
 					})),
 			]
-		}, [filePaths, gitCommits, openedTabs])
+		}, [agentSkills, filePaths, gitCommits, openedTabs])
 
 		useEffect(() => {
 			const handleClickOutside = (event: MouseEvent) => {
@@ -521,6 +529,14 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 
 		const handleMentionSelect = useCallback(
 			(type: ContextMenuOptionType, value?: string) => {
+				if (type === ContextMenuOptionType.Skill && value) {
+					// Insert a slash command that explicitly references the skill
+					setInputValue(`/skill ${value}`)
+					setShowContextMenu(false)
+					setSelectedType(null)
+					setTimeout(() => textAreaRef.current?.focus(), 0)
+					return
+				}
 				if (type === ContextMenuOptionType.Image) {
 					// kilocode_change start: Image selection handling
 					// Close the context menu and remove the @character in this case
